@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>బ్యాక్‌టెస్ట్</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>బ్యాక్‌టెస్ట్ & గత తేదీ స్కాన్</h1>
+<div class="sub"><a href="./">← స్కానర్</a> · <span id="rng">లోడ్ అవుతోంది...</span></div>
+
+<div class="tabs"><button id="t1" class="on">గత తేదీ స్కాన్</button><button id="t2">బ్యాక్‌టెస్ట్</button></div>
+
+<div id="p1" class="card"><h2>గత తేదీ స్కాన్</h2>
+<div class="row"><label>తేదీ</label><input type="date" id="day"></div>
+<button id="g1">ఆ రోజు స్కాన్ చేయి</button>
+<p class="note" id="m1"></p>
+<div class="wrap"><table id="tb1"></table></div>
+</div>
+
+<div id="p2" class="card" style="display:none"><h2>బ్యాక్‌టెస్ట్</h2>
+<div class="row"><label>ప్రారంభ తేదీ</label><input type="date" id="d0"></div>
+<div class="row"><label>ముగింపు తేదీ</label><input type="date" id="d1"></div>
+<button id="g2">బ్యాక్‌టెస్ట్ నడపండి</button>
+<p class="note" id="m2"></p>
+<div id="sum"></div>
+<svg id="eq" viewBox="0 0 300 90" preserveAspectRatio="none" style="display:none"></svg>
+<div class="wrap"><table id="tb2"></table></div>
+</div>
+
+<details class="card"><summary>ఫిల్టర్లు & రిస్క్ సెట్టింగ్స్ (మార్చడానికి నొక్కండి)</summary><div id="cfg"></div></details>
+
+<p class="note">గమనిక: ఇది ఇప్పటి Nifty 200 స్టాక్స్‌తోనే గతాన్ని పరీక్షిస్తుంది, కాబట్టి ఫలితాలు వాస్తవం కంటే మెరుగ్గా కనిపిస్తాయి (గతంలో తొలగించిన స్టాక్స్ లేవు). స్లిప్పేజ్ లేదు, రోజువారీ ధరలు మాత్రమే. ఒకే రోజు స్టాప్, టార్గెట్ రెండూ తగిలితే స్టాప్ తగిలినట్లు లెక్కిస్తాం. గతం భవిష్యత్తుకు హామీ కాదు. నేను ఆర్థిక సలహాదారుని కాదు.</p>
+
+<script>
+const $=i=>document.getElementById(i);
+function lsGet(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+let D=[],B=[],S=[];
+
+/*CORE*/
+const ewm=(a,al)=>{const o=Array(a.length).fill(null);let p=null;for(let i=0;i<a.length;i++){const v=a[i];if(v==null)continue;p=p==null?v:al*v+(1-al)*p;o[i]=p}return o};
+function prep(r){
+  const n=r.c.length,c=r.c,h=r.h,l=r.l;
+  r.f=c.findIndex(x=>x!=null);
+  r.e50=ewm(c,2/51);r.e200=ewm(c,2/201);
+  const g=Array(n).fill(null),ls=Array(n).fill(null),tr=Array(n).fill(null);
+  for(let i=0;i<n;i++){
+    if(c[i]==null||h[i]==null||l[i]==null)continue;
+    const pc=i>0?c[i-1]:null;
+    if(pc!=null){const d=c[i]-pc;g[i]=Math.max(d,0);ls[i]=Math.max(-d,0)}
+    tr[i]=pc==null?h[i]-l[i]:Math.max(h[i]-l[i],Math.abs(h[i]-pc),Math.abs(l[i]-pc));
+  }
+  const ag=ewm(g,1/14),al=ewm(ls,1/14);
+  r.rsi=ag.map((x,i)=>x==null||al[i]==null?null:(al[i]===0?100:100-100/(1+x/al[i])));
+  r.atr=ewm(tr,1/14);
+}
+function scan(r,i,P,b){
+  const c=r.c,p=c[i];
+  if(p==null||r.v[i]==null||i-r.f<200||i<61||r.e50[i]==null||r.rsi[i]==null||r.atr[i]==null)return null;
+  if(P.u50&&!(p>r.e50[i]))return null;
+  if(P.u200&&!(p>r.e200[i]))return null;
+  const rsi=r.rsi[i];if(rsi<P.rmin||rsi>P.rmax)return null;
+  if(P.bo>0&&i>=P.bo){let m=-1/0;for(let j=i-P.bo;j<i;j++)if(r.h[j]!=null&&r.h[j]>m)m=r.h[j];if(!(p>m))return null}
+  let s=0,k=0;for(let j=i-20;j<i;j++)if(r.v[j]!=null){s+=r.v[j];k++}
+  const vr=k?r.v[i]/(s/k):0;if(vr<P.vr)return null;
+  let t=0,q=0;for(let j=i-19;j<=i;j++)if(c[j]!=null&&r.v[j]!=null){t+=c[j]*r.v[j];q++}
+  const tv=q?t/q/1e4:0;if(tv<P.tv)return null;
+  const c60=c[i-60],b60=b[i-60];if(c60==null||b60==null||b[i]==null)return null;
+  const rs=((p/c60-1)-(b[i]/b60-1))*100;if(P.rs&&!(rs>0))return null;
+  let l10=1/0;for(let j=i-9;j<=i;j++)if(r.l[j]!=null&&r.l[j]<l10)l10=r.l[j];
+  const stop=P.st==="atr"?p-P.am*r.atr[i]:l10,risk=p-stop;
+  if(!(risk>0))return null;
+  return {p,rsi,vr,rs,stop,tgt:p+P.rr*risk,risk};
+}
+function sim(r,i,P,m){
+  const n=r.c.length,j0=i+1;
+  if(j0>=n||r.o[j0]==null)return null;
+  const en=r.o[j0],last=Math.min(i+P.hd,n-1);
+  let ex=null,why="",xj=last;
+  for(let j=j0;j<=last;j++){
+    const o=r.o[j],h=r.h[j],l=r.l[j];if(o==null||h==null||l==null)continue;
+    if(o<=m.stop){ex=o;why="SL"}
+    else if(o>=m.tgt){ex=o;why="TG"}
+    else if(l<=m.stop){ex=m.stop;why="SL"}
+    else if(h>=m.tgt){ex=m.tgt;why="TG"}
+    if(why){xj=j;break}
+  }
+  if(!why){ex=r.c[last]!=null?r.c[last]:en;why=(i+P.hd<=n-1)?"టైమ్":"ఓపెన్"}
+  return {en,ex,why,xi:xj,days:xj-j0+1,R:(ex-en-P.cs/100*en)/m.risk,pct:(ex/en-1)*100-P.cs,j0};
+}
+function backtest(P,i0,i1){
+  const tr=[],busy={};
+  for(let i=i0;i<=i1;i++){
+    const c=[];
+    for(const r of S){if((busy[r.s]??-1)>=i+1)continue;const m=scan(r,i,P,B);if(m){m.r=r;c.push(m)}}
+    c.sort((a,b)=>b.rs-a.rs);
+    let k=0;
+    for(const m of c){if(k>=P.mp)break;const t=sim(m.r,i,P,m);if(!t)continue;t.s=m.r.s;t.si=i;busy[t.s]=t.xi;tr.push(t);k++}
+  }
+  return tr;
+}
+function stats(tr,P){
+  const n=tr.length;if(!n)return null;
+  tr=tr.slice().sort((a,b)=>a.xi-b.xi);
+  let cum=0,pk=0,dd=0,w=0,gw=0,gl=0,dy=0;const cv=[0],ex={};
+  tr.forEach(t=>{cum+=t.R;cv.push(cum);pk=Math.max(pk,cum);dd=Math.max(dd,pk-cum);if(t.R>0){w++;gw+=t.R}else gl-=t.R;dy+=t.days;ex[t.why]=(ex[t.why]||0)+1});
+  return {n,wr:w/n*100,avg:cum/n,tot:cum,pf:gl?gw/gl:null,dd,ret:cum*P.rk,dy:dy/n,cv,ex};
+}
+/*END*/
+
+const F=[
+ ["u50","ధర 50 EMA పైన","c",1],["u200","ధర 200 EMA పైన","c",1],
+ ["rmin","RSI కనిష్ఠం","n",55],["rmax","RSI గరిష్ఠం","n",70],
+ ["bo","బ్రేకౌట్ (గత N రోజుల హై, 0=వద్దు)","n",20],
+ ["vr","వాల్యూమ్ రేషియో కనిష్ఠం (x)","n",1.5,.1],
+ ["tv","కనిష్ఠ ట్రేడ్ విలువ (కోట్లు)","n",10],
+ ["rs","Nifty కంటే మెరుగ్గా (60 రోజులు)","c",1],
+ ["cap","మొత్తం పెట్టుబడి (రూ.)","n",100000],
+ ["rk","ఒక ట్రేడ్‌లో రిస్క్ %","n",1,.25],
+ ["st","స్టాప్-లాస్ రకం","s","atr",[["atr","ATR ఆధారిత"],["low","10 రోజుల లో"]]],
+ ["am","ATR గుణకం","n",1.5,.1],["rr","రిస్క్:రివార్డ్ (1:?)","n",2,.5],
+ ["hd","గరిష్ఠ హోల్డ్ రోజులు","n",20],
+ ["cs","ట్రేడ్ ఖర్చు % (మొత్తం)","n",.2,.05],
+ ["mp","రోజుకు గరిష్ఠ కొత్త ట్రేడ్స్","n",3]
+];
+$("cfg").innerHTML=F.map(([i,l,t,d,x])=>`<div class="row"><label>${l}</label>${t==="c"?`<input type="checkbox" id="${i}">`:t==="s"?`<select id="${i}">${x.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("")}</select>`:`<input type="number" id="${i}" step="${x||1}">`}</div>`).join("");
+const sv=Object.assign({},lsGet("scn",{}),lsGet("bt",{}));
+F.forEach(([i,l,t,d])=>{const e=$(i),v=i in sv?sv[i]:d;t==="c"?e.checked=!!v:e.value=v});
+function params(){
+  const g=i=>$(i).type==="checkbox"?$(i).checked:$(i).value,P={};
+  F.forEach(([i,l,t])=>P[i]=t==="n"?+g(i):g(i));
+  lsSet("bt",Object.fromEntries(F.map(([i])=>[i,g(i)])));
+  return P;
+}
+const cl=v=>v>=0?"up":"dn",f1=v=>v.toFixed(1);
+const idxOf=d=>{let k=-1;for(let i=0;i<D.length;i++)if(D[i]<=d)k=i;return k};
+
+$("g1").onclick=()=>{
+  const P=params(),i=idxOf($("day").value);
+  if(i<0){$("m1").textContent="ఈ తేదీకి డేటా లేదు";return}
+  const out=[];
+  S.forEach(r=>{const m=scan(r,i,P,B);if(m){m.s=r.s;m.t=sim(r,i,P,m);out.push(m)}});
+  out.sort((a,b)=>b.rs-a.rs);
+  $("m1").textContent=D[i]+" నాటి ఫలితాలు: "+out.length+" స్టాక్స్"+(D[i]!==$("day").value?" (ఎంచుకున్న రోజు సెలవు కావచ్చు, ముందున్న ట్రేడింగ్ రోజు వాడాం)":"")+". చివరి కాలమ్‌లో ఆ తర్వాత ఏమైందో చూపిస్తుంది.";
+  let h="<tr><th>స్టాక్</th><th>ధర</th><th>RSI</th><th>Vol x</th><th>RS</th><th>స్టాప్</th><th>టార్గెట్</th><th>ఆ తర్వాత</th></tr>";
+  out.forEach(m=>{const t=m.t;h+=`<tr><td>${m.s}</td><td>${m.p.toFixed(2)}</td><td>${f1(m.rsi)}</td><td>${m.vr.toFixed(2)}</td><td>${f1(m.rs)}</td><td>${m.stop.toFixed(2)}</td><td>${m.tgt.toFixed(2)}</td><td class="${t?cl(t.R):""}">${t?`${t.why} ${t.R.toFixed(1)}R, ${t.days} రోజులు`:"-"}</td></tr>`});
+  $("tb1").innerHTML=h;
+};
+
+$("g2").onclick=()=>{
+  const P=params();
+  let i0=D.findIndex(d=>d>=$("d0").value);if(i0<0)i0=D.length;
+  i0=Math.max(i0,205);const i1=idxOf($("d1").value);
+  if(i1<i0){$("m2").textContent="తేదీలు సరిచూడండి. ప్రారంభ తేదీ ముగింపు తేదీ కంటే ముందు ఉండాలి (మొదటి 205 రోజులు EMA లెక్కకు కావాలి).";return}
+  const tr=backtest(P,i0,i1),s=stats(tr,P);
+  $("m2").textContent=D[i0]+" నుండి "+D[i1]+" వరకు";
+  if(!s){$("sum").innerHTML="<p>ఈ కాలంలో ఏ ట్రేడ్ రాలేదు. ఫిల్టర్లు సడలించి చూడండి.</p>";$("tb2").innerHTML="";$("eq").style.display="none";return}
+  const ex=Object.entries(s.ex).map(([k,v])=>k+" "+v).join(", ");
+  $("sum").innerHTML=`<div class="info"><div>ట్రేడ్స్ <b>${s.n}</b></div><div>విన్ రేట్ <b>${f1(s.wr)}%</b></div><div>సగటు R <b class="${cl(s.avg)}">${s.avg.toFixed(2)}</b></div><div>మొత్తం R <b class="${cl(s.tot)}">${f1(s.tot)}</b></div><div>పెట్టుబడిపై % <b class="${cl(s.ret)}">${f1(s.ret)}%</b></div><div>ప్రాఫిట్ ఫ్యాక్టర్ <b>${s.pf==null?"-":s.pf.toFixed(2)}</b></div><div>గరిష్ఠ డ్రాడౌన్ <b class="dn">${f1(s.dd)}R</b></div><div>సగటు హోల్డ్ <b>${f1(s.dy)} రోజులు</b></div></div><p class="note">ఎగ్జిట్లు: ${ex} (SL = స్టాప్, TG = టార్గెట్). 1R = ఒక ట్రేడ్‌లో రిస్క్ చేసిన మొత్తం. "పెట్టుబడిపై %" = మొత్తం R × రిస్క్ %, కంపౌండింగ్ లేకుండా.</p>`;
+  const mx=Math.max(...s.cv),mn=Math.min(...s.cv),sp=(mx-mn)||1;
+  $("eq").innerHTML=`<polyline class="ln" points="${s.cv.map((v,k)=>(k*300/(s.cv.length-1||1)).toFixed(1)+","+(85-(v-mn)/sp*80).toFixed(1)).join(" ")}"/>`;
+  $("eq").style.display="block";
+  let h="<tr><th>స్టాక్</th><th>సిగ్నల్</th><th>ఎంట్రీ</th><th>ఎగ్జిట్</th><th>కారణం</th><th>R</th><th>%</th><th>రోజులు</th></tr>";
+  tr.slice().sort((a,b)=>b.xi-a.xi).forEach(t=>{h+=`<tr><td>${t.s}</td><td>${D[t.si].slice(2)}</td><td>${t.en.toFixed(2)}</td><td>${t.ex.toFixed(2)}</td><td>${t.why}</td><td class="${cl(t.R)}">${t.R.toFixed(2)}</td><td class="${cl(t.pct)}">${t.pct.toFixed(1)}</td><td>${t.days}</td></tr>`});
+  $("tb2").innerHTML=h;
+};
+
+function tab(n){$("p1").style.display=n===1?"":"none";$("p2").style.display=n===2?"":"none";$("t1").className=n===1?"on":"";$("t2").className=n===2?"on":""}
+$("t1").onclick=()=>tab(1);$("t2").onclick=()=>tab(2);
+
+const RAW="https://raw.githubusercontent.com/ward22tdp/Ssyaswanth/Root/history.json";
+fetch(RAW+"?t="+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()})
+ .catch(()=>fetch("history.json?"+Date.now()).then(r=>r.json())).then(j=>{
+  D=j.dates;B=j.b;S=Object.entries(j.stocks).map(([s,x])=>Object.assign({s},x));S.forEach(prep);
+  const n=D.length;
+  $("rng").textContent=D[0]+" నుండి "+D[n-1]+" వరకు, "+S.length+" స్టాక్స్";
+  $("day").min=D[0];$("day").max=D[n-1];$("day").value=D[Math.max(0,n-11)];
+  $("d0").min=$("d1").min=D[0];$("d0").max=$("d1").max=D[n-1];
+  $("d0").value=D[Math.max(205,n-251)];$("d1").value=D[n-1];
+}).catch(()=>{$("rng").textContent="history.json దొరకలేదు. Actions లో Update stock data నడపండి."});
+</script>
+</body>
+</html>

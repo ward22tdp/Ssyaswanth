@@ -1,5 +1,5 @@
 """
-data.json తయారు చేసే స్క్రిప్ట్.
+data.json (స్కానర్ కోసం) మరియు history.json (బ్యాక్‌టెస్ట్ కోసం) తయారు చేసే స్క్రిప్ట్.
 Nifty 200 లిస్ట్ NSE నుండి ఆటోమేటిక్‌గా తీసుకుంటుంది + stocks.txt లోని స్టాక్స్ కూడా చేరుస్తుంది.
 Run:  pip install yfinance pandas   ->   python build_data.py
 """
@@ -14,6 +14,7 @@ import yfinance as yf
 PERIOD = "2y"
 BENCH = "^NSEI"
 N = 120                 # చార్ట్ కోసం చూపే రోజులు
+HIST_DAYS = 500         # బ్యాక్‌టెస్ట్ కోసం దాచే రోజులు
 USE_NIFTY200 = True     # False చేస్తే stocks.txt మాత్రమే వాడుతుంది
 CHUNK = 50              # ఒకేసారి డౌన్‌లోడ్ చేసే స్టాక్స్ సంఖ్య
 NIFTY200_URLS = [
@@ -34,6 +35,12 @@ def atr(df, n=14):
     tr = pd.concat([df["High"] - df["Low"], (df["High"] - pc).abs(),
                     (df["Low"] - pc).abs()], axis=1).max(axis=1)
     return tr.ewm(alpha=1 / n, adjust=False).mean()
+
+
+def norm_index(obj):
+    obj = obj[~obj.index.duplicated(keep="last")].copy()
+    obj.index = pd.DatetimeIndex(obj.index).tz_localize(None).normalize()
+    return obj
 
 
 def fetch_nifty200():
@@ -86,55 +93,90 @@ def download(tickers):
     return frames
 
 
-symbols = (fetch_nifty200() if USE_NIFTY200 else []) + read_stocks_file()
-symbols = list(dict.fromkeys(symbols))
-tickers = [s + ".NS" for s in symbols]
-print(len(tickers), "స్టాక్స్ మొత్తం")
+def build_rows(symbols, frames, bench):
+    b_ret = bench.iloc[-1] / bench.iloc[-61] - 1
+    rows = []
+    for s in symbols:
+        try:
+            df = frames[s + ".NS"].dropna()
+            if len(df) < 210:
+                print("  దాటవేశాం (డేటా తక్కువ):", s)
+                continue
+            c, v = df["Close"], df["Volume"]
+            p = float(c.iloc[-1])
+            e50s = c.ewm(span=50, adjust=False).mean()
+            e200s = c.ewm(span=200, adjust=False).mean()
+            rows.append({
+                "s": s,
+                "p": round(p, 2),
+                "chg": round((p / float(c.iloc[-2]) - 1) * 100, 2),
+                "e50": round(float(e50s.iloc[-1]), 2),
+                "e200": round(float(e200s.iloc[-1]), 2),
+                "rsi": round(float(rsi(c).iloc[-1]), 1),
+                "vr": round(float(v.iloc[-1] / v.iloc[-21:-1].mean()), 2),
+                "tv": round(float((c * v).iloc[-20:].mean() / 1e7), 1),
+                "rs": round(float((p / c.iloc[-61] - 1 - b_ret) * 100), 1),
+                "atr": round(float(atr(df).iloc[-1]), 2),
+                "h20": round(float(df["High"].iloc[-21:-1].max()), 2),
+                "h50": round(float(df["High"].iloc[-51:-1].max()), 2),
+                "l10": round(float(df["Low"].iloc[-10:].min()), 2),
+                "c": [round(float(x), 2) for x in c.iloc[-N:]],
+                "a": [round(float(x), 2) for x in e50s.iloc[-N:]],
+                "b": [round(float(x), 2) for x in e200s.iloc[-N:]],
+                "v": [int(x / 1000) for x in v.iloc[-N:]],
+            })
+        except Exception as e:
+            print("  దాటవేశాం:", s, e)
+    return rows
 
-frames = download(tickers)
-bench = yf.download(BENCH, period=PERIOD, auto_adjust=True,
-                    progress=False)["Close"]
-if isinstance(bench, pd.DataFrame):
-    bench = bench.iloc[:, 0]
-bench = bench.dropna()
-b_ret = bench.iloc[-1] / bench.iloc[-61] - 1
 
-rows = []
-for s, t in zip(symbols, tickers):
-    try:
-        df = frames[t].dropna()
-        if len(df) < 210:
-            print("  దాటవేశాం (డేటా తక్కువ):", s)
+def build_history(symbols, frames, bench, days=HIST_DAYS):
+    idx = bench.index[-days:]
+    stocks = {}
+    for s in symbols:
+        df = frames.get(s + ".NS")
+        if df is None:
             continue
-        c, v = df["Close"], df["Volume"]
-        p = float(c.iloc[-1])
-        e50s = c.ewm(span=50, adjust=False).mean()
-        e200s = c.ewm(span=200, adjust=False).mean()
-        rows.append({
-            "s": s,
-            "p": round(p, 2),
-            "chg": round((p / float(c.iloc[-2]) - 1) * 100, 2),
-            "e50": round(float(e50s.iloc[-1]), 2),
-            "e200": round(float(e200s.iloc[-1]), 2),
-            "rsi": round(float(rsi(c).iloc[-1]), 1),
-            "vr": round(float(v.iloc[-1] / v.iloc[-21:-1].mean()), 2),
-            "tv": round(float((c * v).iloc[-20:].mean() / 1e7), 1),
-            "rs": round(float((p / c.iloc[-61] - 1 - b_ret) * 100), 1),
-            "atr": round(float(atr(df).iloc[-1]), 2),
-            "h20": round(float(df["High"].iloc[-21:-1].max()), 2),
-            "h50": round(float(df["High"].iloc[-51:-1].max()), 2),
-            "l10": round(float(df["Low"].iloc[-10:].min()), 2),
-            "c": [round(float(x), 2) for x in c.iloc[-N:]],
-            "a": [round(float(x), 2) for x in e50s.iloc[-N:]],
-            "b": [round(float(x), 2) for x in e200s.iloc[-N:]],
-            "v": [int(x / 1000) for x in v.iloc[-N:]],
-        })
-    except Exception as e:
-        print("  దాటవేశాం:", s, e)
+        d = norm_index(df).reindex(idx)
+        if d["Close"].notna().sum() < 210:
+            continue
 
-last_date = bench.index[-1].strftime("%d-%b-%Y")
-with open("data.json", "w") as f:
-    json.dump({"updated": last_date,
-               "dates": [d.strftime("%d-%b-%y") for d in bench.index[-N:]],
-               "rows": rows}, f)
-print(len(rows), "స్టాక్స్ data.json లో సేవ్ అయ్యాయి. డేటా తేదీ:", last_date)
+        def pr(col):
+            return [None if pd.isna(x) else round(float(x), 2) for x in d[col]]
+        stocks[s] = {
+            "o": pr("Open"), "h": pr("High"), "l": pr("Low"), "c": pr("Close"),
+            "v": [None if pd.isna(x) else int(x / 1000) for x in d["Volume"]],
+        }
+    return {"dates": [x.strftime("%Y-%m-%d") for x in idx],
+            "b": [round(float(x), 2) for x in bench.iloc[-days:]],
+            "stocks": stocks}
+
+
+def main():
+    symbols = (fetch_nifty200() if USE_NIFTY200 else []) + read_stocks_file()
+    symbols = list(dict.fromkeys(symbols))
+    print(len(symbols), "స్టాక్స్ మొత్తం")
+
+    frames = download([s + ".NS" for s in symbols])
+    bench = yf.download(BENCH, period=PERIOD, auto_adjust=True,
+                        progress=False)["Close"]
+    if isinstance(bench, pd.DataFrame):
+        bench = bench.iloc[:, 0]
+    bench = norm_index(bench.dropna())
+
+    rows = build_rows(symbols, frames, bench)
+    last_date = bench.index[-1].strftime("%d-%b-%Y")
+    with open("data.json", "w") as f:
+        json.dump({"updated": last_date,
+                   "dates": [d.strftime("%d-%b-%y") for d in bench.index[-N:]],
+                   "rows": rows}, f)
+    print(len(rows), "స్టాక్స్ data.json లో సేవ్ అయ్యాయి. డేటా తేదీ:", last_date)
+
+    hist = build_history([r["s"] for r in rows], frames, bench)
+    with open("history.json", "w") as f:
+        json.dump(hist, f, separators=(",", ":"))
+    print(len(hist["stocks"]), "స్టాక్స్ history.json లో సేవ్ అయ్యాయి.")
+
+
+if __name__ == "__main__":
+    main()
