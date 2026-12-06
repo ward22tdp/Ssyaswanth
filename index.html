@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>నా స్వింగ్ స్కానర్</title>
+<title>స్వింగ్ ట్రేడ్స్</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>నా స్వింగ్ స్కానర్</h1>
+<h1>స్వింగ్ ట్రేడ్స్</h1>
 <div class="sub">డేటా తేదీ: <span id="upd">లోడ్ అవుతోంది...</span></div>
 
 <div class="tabs"><button id="t1" class="on">స్కానర్</button><button id="t2">వాచ్‌లిస్ట్ (<span id="wc">0</span>)</button></div>
 
 <div id="p1">
+<details class="card set" id="set"><summary>⚙ సెట్టింగ్స్ మార్చడానికి నొక్కండి (ఫిల్టర్లు, రిస్క్, ఫండమెంటల్స్)</summary>
 <div class="card"><h2>ఫిల్టర్లు</h2>
 <div class="row"><label>ధర 50 EMA పైన</label><input type="checkbox" id="u50" checked></div>
 <div class="row"><label>ధర 200 EMA పైన</label><input type="checkbox" id="u200" checked></div>
@@ -44,8 +45,9 @@
 
 <button id="go">స్కాన్ చేయి</button>
 <button class="alt" id="reset">సెట్టింగ్స్ రీసెట్</button>
+</details>
 
-<div class="card" style="margin-top:12px"><h2>ఫలితాలు: <span id="cnt">0</span></h2>
+<div class="card" style="--c:#10b981"><h2>ఫలితాలు: <span id="cnt">0</span></h2>
 <p class="note">☆ నొక్కితే వాచ్‌లిస్ట్‌లో చేరుతుంది. స్టాక్ పేరు నొక్కితే చార్ట్ తెరుచుకుంటుంది.</p>
 <div class="wrap"><table id="tb"></table></div>
 </div>
@@ -210,6 +212,7 @@ document.addEventListener("change",e=>{
   if(s){const w=W.find(x=>x.s===s);if(w){w.e=+e.target.value||0;lsSet("wl",W);renderWL()}}
 });
 $("go").onclick=run;
+$("set").addEventListener("toggle",()=>{if(!$("set").open)run()});
 $("reset").onclick=()=>{try{localStorage.removeItem("scn")}catch(e){}location.reload()};
 $("wadd").onclick=()=>{
   const s=$("ws").value.trim().toUpperCase();
