@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>నా స్వింగ్ స్కానర్</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1a1c20;--mu:#6b7280;--bd:#e2e5ea;--ac:#0b6bcb;--up:#12805c;--dn:#c0392b}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1c1f24;--tx:#eceef1;--mu:#9aa1ad;--bd:#2c3037;--ac:#5aa9ff;--up:#4cc79a;--dn:#ff7b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif;padding:12px;padding-bottom:40px}
+h1{font-size:19px;margin:4px 0}
+.sub{color:var(--mu);font-size:13px;margin-bottom:10px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;background:var(--card);color:var(--tx);border:1px solid var(--bd);padding:10px}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--bd)}
+.row:first-of-type{border-top:0}
+.row label{flex:1}
+input[type=number],input[type=text],select{width:92px;padding:6px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:15px}
+input[type=checkbox]{width:20px;height:20px}
+.pair{display:flex;gap:6px;align-items:center}
+button{width:100%;padding:12px;font-size:16px;font-weight:600;border:0;border-radius:10px;background:var(--ac);color:#fff}
+button.alt{background:transparent;color:var(--ac);border:1px solid var(--ac);margin-top:8px}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--bd)}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card);font-weight:600}
+th{color:var(--mu);font-weight:500}
+td input{width:70px;padding:4px}
+a[data-chart]{color:var(--ac);text-decoration:underline;cursor:pointer}
+.star{cursor:pointer;font-size:17px;margin-right:6px;color:#e8a317}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.note{color:var(--mu);font-size:12px}
+#ch{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.sheet{background:var(--card);width:100%;max-width:640px;border-radius:16px 16px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));max-height:92vh;overflow:auto}
+.sh{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:17px}
+.sh span.x{cursor:pointer;font-size:22px;padding:0 6px;color:var(--mu)}
+svg text{font-size:10px;fill:var(--mu)}
+.lc,.l5,.l2,.ls,.lt{fill:none;stroke-width:1.6}
+.lc{stroke:var(--ac)}.l5{stroke:#e8a317;stroke-width:1.2}.l2{stroke:#9b59b6;stroke-width:1.2}
+.ls{stroke:var(--dn);stroke-dasharray:4 3;stroke-width:1}.lt{stroke:var(--up);stroke-dasharray:4 3;stroke-width:1}
+.vb{fill:var(--mu);opacity:.45}
+.leg{font-size:12px;color:var(--mu);display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 8px}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:14px;margin-bottom:10px}
+.info b{float:right}
+.tv{display:block;text-align:center;padding:10px;border:1px solid var(--ac);border-radius:10px;color:var(--ac);text-decoration:none;font-weight:600}
+</style>
+</head>
+<body>
+<h1>నా స్వింగ్ స్కానర్</h1>
+<div class="sub">డేటా తేదీ: <span id="upd">లోడ్ అవుతోంది...</span></div>
+
+<div class="tabs"><button id="t1" class="on">స్కానర్</button><button id="t2">వాచ్‌లిస్ట్ (<span id="wc">0</span>)</button></div>
+
+<div id="p1">
+<div class="card"><h2>ఫిల్టర్లు</h2>
+<div class="row"><label>ధర 50 EMA పైన</label><input type="checkbox" id="u50" checked></div>
+<div class="row"><label>ధర 200 EMA పైన</label><input type="checkbox" id="u200" checked></div>
+<div class="row"><label>RSI(14) మధ్య</label><div class="pair"><input type="number" id="rmin" value="55"><input type="number" id="rmax" value="70"></div></div>
+<div class="row"><label>బ్రేకౌట్ (హై పైన క్లోజ్)</label><select id="bo"><option value="0">వద్దు</option><option value="20" selected>20 రోజులు</option><option value="50">50 రోజులు</option></select></div>
+<div class="row"><label>వాల్యూమ్ రేషియో కనిష్ఠం (x)</label><input type="number" id="vr" value="1.5" step="0.1"></div>
+<div class="row"><label>కనిష్ఠ ట్రేడ్ విలువ (కోట్లు)</label><input type="number" id="tv" value="10"></div>
+<div class="row"><label>Nifty కంటే మెరుగ్గా (60 రోజులు)</label><input type="checkbox" id="rs" checked></div>
+</div>
+
+<div class="card"><h2>రిస్క్ సెట్టింగ్స్</h2>
+<div class="row"><label>మొత్తం పెట్టుబడి (రూ.)</label><input type="number" id="cap" value="100000"></div>
+<div class="row"><label>ఒక ట్రేడ్‌లో రిస్క్ %</label><input type="number" id="rk" value="1" step="0.25"></div>
+<div class="row"><label>స్టాప్-లాస్ రకం</label><select id="st"><option value="atr">ATR ఆధారిత</option><option value="low">10 రోజుల లో</option></select></div>
+<div class="row"><label>ATR గుణకం</label><input type="number" id="am" value="1.5" step="0.1"></div>
+<div class="row"><label>రిస్క్:రివార్డ్ (1:?)</label><input type="number" id="rr" value="2" step="0.5"></div>
+</div>
+
+<button id="go">స్కాన్ చేయి</button>
+<button class="alt" id="reset">సెట్టింగ్స్ రీసెట్</button>
+
+<div class="card" style="margin-top:12px"><h2>ఫలితాలు: <span id="cnt">0</span></h2>
+<p class="note">☆ నొక్కితే వాచ్‌లిస్ట్‌లో చేరుతుంది. స్టాక్ పేరు నొక్కితే చార్ట్ తెరుచుకుంటుంది.</p>
+<div class="wrap"><table id="tb"></table></div>
+</div>
+</div>
+
+<div id="p2" style="display:none">
+<div class="card"><h2>వాచ్‌లిస్ట్</h2>
+<div class="row"><input type="text" id="ws" list="sl" placeholder="సింబల్ (ఉదా: TCS)" style="flex:1;width:auto"><button id="wadd" style="width:auto;padding:8px 16px">చేర్చు</button></div>
+<datalist id="sl"></datalist>
+<p class="note" id="wmsg"></p>
+<div class="wrap"><table id="wt"></table></div>
+<p class="note">"స్కాన్" లో ✓ అంటే ఆ స్టాక్ ప్రస్తుత ఫిల్టర్లకు సరిపోతోంది. "నా ఎంట్రీ" లో మీరు కొన్న ధర రాస్తే P/L % చూపిస్తుంది.</p>
+</div>
+</div>
+
+<p class="note">నేను ఆర్థిక సలహాదారుని కాదు. ఇది కేవలం షార్ట్‌లిస్ట్ సాధనం. కొనే ముందు చార్ట్ చూసి మీరే నిర్ణయించండి.</p>
+
+<div id="ch"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const IDS=["u50","u200","rmin","rmax","bo","vr","tv","rs","cap","rk","st","am","rr"];
+const $=i=>document.getElementById(i);
+let D=[],DATES=[],cur="";
+function lsGet(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+let W=lsGet("wl",[]);
+function val(i){const e=$(i);return e.type==="checkbox"?e.checked:e.value}
+function save(){const o={};IDS.forEach(i=>o[i]=val(i));lsSet("scn",o)}
+function load(){const o=lsGet("scn",{});IDS.forEach(i=>{if(i in o){const e=$(i);e.type==="checkbox"?e.checked=o[i]:e.value=o[i]}})}
+const inW=s=>W.some(w=>w.s===s);
+const star=s=>`<span class="star" data-star="${s}">${inW(s)?"★":"☆"}</span>`;
+const cls=v=>v>=0?"up":"dn";
+
+function pass(r){
+  const bo=+val("bo");
+  return (!val("u50")||r.p>r.e50)&&(!val("u200")||r.p>r.e200)&&
+    r.rsi>=+val("rmin")&&r.rsi<=+val("rmax")&&
+    (bo===0||r.p>(bo===20?r.h20:r.h50))&&
+    r.vr>=+val("vr")&&r.tv>=+val("tv")&&(!val("rs")||r.rs>0);
+}
+function calc(r){
+  const stop=val("st")==="atr"?r.p-(+val("am"))*r.atr:r.l10;
+  const risk=r.p-stop;
+  return {stop,tgt:r.p+(+val("rr"))*risk,risk,qty:risk>0?Math.floor((+val("cap"))*(+val("rk"))/100/risk):0};
+}
+
+function run(){
+  save();
+  const out=D.filter(pass).sort((a,b)=>b.rs-a.rs);
+  $("cnt").textContent=out.length;
+  let h="<tr><th>స్టాక్</th><th>ధర</th><th>%</th><th>RSI</th><th>Vol x</th><th>RS</th><th>స్టాప్</th><th>టార్గెట్</th><th>Qty</th></tr>";
+  if(!out.length)h+='<tr><td colspan="9" style="text-align:left;white-space:normal">ఏ స్టాక్ సరిపోలేదు. రూల్స్ కొంచెం సడలించి చూడండి.</td></tr>';
+  out.forEach(r=>{
+    const k=calc(r);
+    h+=`<tr><td>${star(r.s)}<a data-chart="${r.s}">${r.s}</a></td><td>${r.p.toFixed(2)}</td><td class="${cls(r.chg)}">${r.chg}</td><td>${r.rsi}</td><td>${r.vr}</td><td>${r.rs}</td><td>${k.stop.toFixed(2)}</td><td>${k.tgt.toFixed(2)}</td><td>${k.qty}</td></tr>`;
+  });
+  $("tb").innerHTML=h;
+  renderWL();
+}
+
+function renderWL(){
+  $("wc").textContent=W.length;
+  let h="<tr><th>స్టాక్</th><th>ధర</th><th>%</th><th>RSI</th><th>స్కాన్</th><th>స్టాప్</th><th>టార్గెట్</th><th>నా ఎంట్రీ</th><th>P/L %</th></tr>";
+  if(!W.length)h+='<tr><td colspan="9" style="text-align:left;white-space:normal">వాచ్‌లిస్ట్ ఖాళీగా ఉంది. పైన సింబల్ రాసి చేర్చండి, లేదా స్కాన్ ఫలితాల్లో ☆ నొక్కండి.</td></tr>';
+  W.forEach(w=>{
+    const r=D.find(d=>d.s===w.s);
+    if(!r){h+=`<tr><td>${star(w.s)}${w.s}</td><td colspan="8" style="text-align:left">డేటా లేదు</td></tr>`;return}
+    const k=calc(r),pl=w.e?(r.p/w.e-1)*100:null;
+    h+=`<tr><td>${star(r.s)}<a data-chart="${r.s}">${r.s}</a></td><td>${r.p.toFixed(2)}</td><td class="${cls(r.chg)}">${r.chg}</td><td>${r.rsi}</td><td>${pass(r)?"✓":"-"}</td><td>${k.stop.toFixed(2)}</td><td>${k.tgt.toFixed(2)}</td><td><input type="number" data-e="${r.s}" value="${w.e||""}" placeholder="ధర"></td><td class="${pl===null?"":cls(pl)}">${pl===null?"-":pl.toFixed(1)}</td></tr>`;
+  });
+  $("wt").innerHTML=h;
+}
+
+function toggle(s){
+  const i=W.findIndex(w=>w.s===s);
+  i>=0?W.splice(i,1):W.push({s,e:0});
+  lsSet("wl",W);
+  run();
+  if($("ch").style.display==="flex")openChart(cur);
+}
+
+function draw(r){
+  const k=calc(r),n=r.c.length,L=4,R=296,T=8,PB=200,VT=214,VB=258;
+  const ok=k.risk>0;
+  const all=r.c.concat(r.a,r.b,ok?[k.stop,k.tgt]:[]);
+  let mn=Math.min(...all),mx=Math.max(...all);const pad=(mx-mn)*.05;mn-=pad;mx+=pad;
+  const x=i=>L+i*(R-L)/(n-1),y=v=>PB-(v-mn)/(mx-mn)*(PB-T);
+  const pl=a=>a.map((v,i)=>x(i).toFixed(1)+","+y(v).toFixed(1)).join(" ");
+  const vm=Math.max(...r.v)||1,bw=(R-L)/n*.7;
+  let s=`<svg viewBox="0 0 340 280" width="100%">`;
+  [mx,(mx+mn)/2,mn].forEach(v=>{s+=`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".08"/><text x="${R+3}" y="${y(v)+3}">${v.toFixed(0)}</text>`});
+  r.v.forEach((v,i)=>{const h=v/vm*(VB-VT);s+=`<rect class="vb" x="${(x(i)-bw/2).toFixed(1)}" y="${(VB-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"/>`});
+  s+=`<polyline class="l2" points="${pl(r.b)}"/><polyline class="l5" points="${pl(r.a)}"/><polyline class="lc" points="${pl(r.c)}"/>`;
+  if(ok){
+    s+=`<line class="ls" x1="${L}" x2="${R}" y1="${y(k.stop)}" y2="${y(k.stop)}"/><text x="${R+3}" y="${y(k.stop)+3}" style="fill:var(--dn)">SL ${k.stop.toFixed(0)}</text>`;
+    s+=`<line class="lt" x1="${L}" x2="${R}" y1="${y(k.tgt)}" y2="${y(k.tgt)}"/><text x="${R+3}" y="${y(k.tgt)+3}" style="fill:var(--up)">T ${k.tgt.toFixed(0)}</text>`;
+  }
+  const d=DATES.slice(-n);
+  if(d.length){s+=`<text x="${L}" y="274">${d[0]}</text><text x="${(L+R)/2}" y="274" text-anchor="middle">${d[Math.floor(n/2)]}</text><text x="${R}" y="274" text-anchor="end">${d[n-1]}</text>`}
+  return s+"</svg>";
+}
+
+function openChart(sym){
+  const r=D.find(d=>d.s===sym);if(!r)return;
+  cur=sym;const k=calc(r);
+  $("sheet").innerHTML=`<div class="sh"><div>${star(sym)}${sym}</div><span class="x" id="cx">×</span></div>
+  <div class="leg"><span style="color:var(--ac)">● ధర</span><span style="color:#e8a317">● 50 EMA</span><span style="color:#9b59b6">● 200 EMA</span><span style="color:var(--dn)">- - స్టాప్</span><span style="color:var(--up)">- - టార్గెట్</span></div>
+  ${draw(r)}
+  <div class="info"><div>ధర <b>${r.p.toFixed(2)}</b></div><div>మార్పు % <b class="${cls(r.chg)}">${r.chg}</b></div><div>RSI <b>${r.rsi}</b></div><div>Vol x <b>${r.vr}</b></div><div>RS vs Nifty <b>${r.rs}</b></div><div>ATR <b>${r.atr}</b></div><div>స్టాప్ <b>${k.stop.toFixed(2)}</b></div><div>టార్గెట్ <b>${k.tgt.toFixed(2)}</b></div><div>Qty <b>${k.qty}</b></div><div>ట్రేడ్ విలువ (కోట్లు) <b>${r.tv}</b></div></div>
+  <a class="tv" target="_blank" rel="noopener" href="https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(sym)}">TradingView లో పూర్తి చార్ట్</a>`;
+  $("ch").style.display="flex";
+}
+
+document.addEventListener("click",e=>{
+  const t=e.target;
+  if(t.dataset.star){toggle(t.dataset.star);return}
+  if(t.dataset.chart){openChart(t.dataset.chart);return}
+  if(t.id==="cx"||t.id==="ch")$("ch").style.display="none";
+});
+document.addEventListener("change",e=>{
+  const s=e.target.dataset.e;
+  if(s){const w=W.find(x=>x.s===s);if(w){w.e=+e.target.value||0;lsSet("wl",W);renderWL()}}
+});
+$("go").onclick=run;
+$("reset").onclick=()=>{try{localStorage.removeItem("scn")}catch(e){}location.reload()};
+$("wadd").onclick=()=>{
+  const s=$("ws").value.trim().toUpperCase();
+  if(!D.some(r=>r.s===s)){$("wmsg").textContent=s+" లిస్ట్‌లో లేదు. stocks.txt లో చేర్చి డేటా అప్‌డేట్ చేయండి.";return}
+  $("wmsg").textContent="";
+  if(!inW(s))toggle(s);
+  $("ws").value="";
+};
+function tab(n){$("p1").style.display=n===1?"":"none";$("p2").style.display=n===2?"":"none";$("t1").className=n===1?"on":"";$("t2").className=n===2?"on":""}
+$("t1").onclick=()=>tab(1);$("t2").onclick=()=>tab(2);
+
+load();
+const RAW="https://raw.githubusercontent.com/ward22tdp/Ssyaswanth/Root/data.json";
+fetch(RAW+"?t="+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()})
+ .catch(()=>fetch("data.json?"+Date.now()).then(r=>r.json())).then(j=>{
+  D=j.rows;DATES=j.dates||[];$("upd").textContent=j.updated;
+  $("sl").innerHTML=D.map(r=>`<option value="${r.s}">`).join("");
+  run();
+}).catch(()=>{$("upd").textContent="data.json దొరకలేదు";renderWL()});
+</script>
+</body>
+</html>
