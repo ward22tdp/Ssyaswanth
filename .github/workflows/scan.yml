@@ -2,30 +2,64 @@ name: Update stock data
 
 on:
   schedule:
-    - cron: "30 11 * * 1-5"   # సోమ-శుక్ర, సాయంత్రం 5:00 IST
+    - cron: "47 11 * * 1-5"   # సోమ-శుక్ర సాయంత్రం 5:17 IST (ప్రధాన రన్)
+    - cron: "47 12 * * 1-5"   # 6:17 IST (బ్యాకప్, ప్రధాన రన్ ఫెయిల్ అయితేనే పని చేస్తుంది)
+    - cron: "17 14 * * 1-5"   # 7:47 IST (బ్యాకప్)
   workflow_dispatch:           # చేతితో కూడా రన్ చేయవచ్చు
 
 permissions:
   contents: write
 
+concurrency:
+  group: update-stock-data
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check if today's data is already updated
+        id: chk
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, datetime as dt
+          ist = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=5, minutes=30)
+          today = ist.strftime("%d-%b-%Y")
+          try:
+              fresh = json.load(open("data.json")).get("updated") == today
+          except Exception:
+              fresh = False
+          print("fresh=" + str(fresh).lower())
+          EOF
+
       - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' || steps.chk.outputs.fresh != 'true'
         with:
           python-version: "3.11"
-      - run: pip install yfinance pandas
-      - run: python build_data.py
+
+      - name: Install packages
+        if: github.event_name == 'workflow_dispatch' || steps.chk.outputs.fresh != 'true'
+        run: pip install yfinance pandas
+
+      - name: Build stock data
+        if: github.event_name == 'workflow_dispatch' || steps.chk.outputs.fresh != 'true'
+        run: python build_data.py
+
       - name: Fundamentals and news
+        if: github.event_name == 'workflow_dispatch' || steps.chk.outputs.fresh != 'true'
         continue-on-error: true
         run: python build_extra.py
-      - name: Commit data.json
+
+      - name: Commit data files
+        if: github.event_name == 'workflow_dispatch' || steps.chk.outputs.fresh != 'true'
         run: |
           git config user.name "scanner-bot"
           git config user.email "bot@users.noreply.github.com"
           git add data.json history.json
           if [ -f extra.json ]; then git add extra.json; fi
           git diff --staged --quiet || git commit -m "Update data"
+          git pull --rebase
           git push
